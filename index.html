@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scratch 3D 頂点エディタ</title>
+<!--
+  AIへ：このファイルを渡されたら、まず下の <script id="ai-guide"> の説明を読んでください。
+  For AI assistants: read the guide in <script id="ai-guide"> below first (model format, axes, face winding).
+-->
+<script type="text/plain" id="ai-guide">
+# AI向けの説明：Scratch 3D 頂点エディタ / Scratch 3Dエンジン
+
+あなた（AI）がこのファイルを渡されたときのための説明です。
+ユーザーはたいてい、次のどれかを頼みます。
+
+A. 「〇〇のモデルを作って」→ 下の形式で**1行のモデル文字列**を出力する（いちばん多い）
+B. 「このモデルを直して／色を変えて／大きくして」→ ユーザーが貼った1行を読み、直した1行を出力する
+C. 「このエディタに機能を足して」→ このHTMLファイルを編集する（9章）
+D. 「Scratchでこう動かしたい」→ 3Dブロックを使ったScratchの書き方を教える（10章）
+
+ユーザーは小中学生のScratchユーザーのことが多いです。説明はやさしい日本語で短く。
+
+## 1. 出力の形（A・B の場合）
+
+モデル1つ＝空白区切りの1行。改行を入れない。コードブロックに入れて出す。
+
+    N 名前 V x y z x y z ... F a b c d #rrggbb a b c d #rrggbb ... K 頂点名 頂点名 ...
+
+- `N 名前`：モデル名。空白なし（例 `戦車`、`UFO_2`）。
+- `V`：頂点。3つずつ x y z。数値は整数か小数第2位まで。
+- `F`：面。5つずつ a b c d 色。
+  - a b c d は**そのモデルの頂点番号（1から数える）**。
+  - **三角形は d を 0** にする。四角形は4つ。5角形以上は三角形か四角形に分ける。
+  - 色は `#rrggbb`（小文字推奨）。
+- `K`：省略可。頂点の名前を頂点の順に1つずつ（名前なしは `-`）。エディタで表示されるだけで、Scratchは読み飛ばす。名前に空白を入れない。`N` `V` `F` `K` の1文字だけの名前は使わない。
+
+ユーザーはこの1行を、Scratchの `モデル・データ一覧` リストに1項目として貼り付けます。緑の旗で登録され、`3D物体になる モデル [名前]` ブロックで画面に出せます。
+
+## 2. 座標の決まり（必ず守る）
+
+- **x = 右、y = 上、z = 前**（カメラから遠ざかる向き）。左手系。
+- **モデルの前（鼻先・顔・砲身など）は +z 向き**に作る。上は +y。カメラの方を向かせるのはScratch側で「3D 向きを 180 度にする」。
+- 原点 (0,0,0) が物体の中心（回転の中心）。形の中心付近に置く。
+- 大きさの目安：だいたい **−100〜100** の範囲。小さすぎると画面で線の塊になり、大きすぎると扱いにくい。
+- 角度や大きさはScratch側で変えられるので、モデルは「基本の向き・基本の大きさ」で作る。
+
+## 3. 面の向き（裏面カリングで面が消えないために）
+
+- 面の頂点は**外から見て反時計回り**に並べる。
+- 判定式：A,B,C を面の最初の3頂点とすると、`n = (C − A) × (B − A)`（外積）が**外向き**になること。
+  - 確かめ方：n と「面の中心 − その部品の中心」の内積が正なら正しい。負なら b c d の順を逆にする（a はそのまま）。
+- 例：カメラ側（−z）を向いた正方形の面は、カメラから見て 左下 → 右下 → 右上 → 左上 の順。
+- 迷ったらユーザーに「エディタで『全部外向きに揃える』を押してね」と伝えればよい（つながった部品ごとに自動で直る）。
+
+## 4. 形のルール
+
+- **四角形の4頂点は同じ平面に乗せる**。乗らないなら三角形2枚に分ける。
+- 同じ面に同じ頂点を2回使わない。存在しない頂点番号を使わない。
+- **翼・ひれ・板は、1枚の面だけにしない**。薄い立体（くさび形・三角柱など閉じた形）にする。1枚だけだと裏から見えなくなる。
+- 部品（胴体・翼など）は頂点を共有しなくてよい。部品ごとに閉じた形にすると、向きの自動修正も正しく働く。
+- 辺は面から自動で作られるので、辺のデータは書かない。
+
+## 5. 重さの目安
+
+Scratchのペンで描くので、少ないほど速い。
+
+| 用途 | 頂点 | 面 |
+|---|---|---|
+| 弾・破片・アイテム | 4〜8 | 4〜8 |
+| 敵・自機・車など | 15〜30 | 15〜30 |
+| 大きいボス（1体だけ） | 〜60 | 〜60 |
+
+同梱の敵機は頂点27・面24。これより大きくするなら理由があるときだけ。
+
+## 6. 色
+
+- 面ごとに色を付ける。部品ごとに色を変えると形が分かりやすい（胴体・翼・尾翼など）。
+- エンジンが光の向きで面を暗くするので、真っ黒や暗すぎる色は避け、明るめの色を選ぶ。
+- 同じ部品の面は同じ色でよい（陰影は自動）。
+
+## 7. 出力前のチェックリスト
+
+1. 1行になっている（改行なし）。`N` → `V` → `F` →（`K`）の順。
+2. V の数値の個数が3の倍数、F の値の個数が5の倍数。
+3. 面の頂点番号がすべて 1〜頂点数（d は 0 でもよい）。
+4. 前が +z、大きさは ±100 くらい。
+5. 面の向きが外向き（3章）。
+6. 薄い部品が閉じた立体になっている。
+7. 名前に空白がない。
+
+## 8. 例：立方体（頂点8・面6）
+
+    N 立方体 V -50 -50 -50 50 -50 -50 50 50 -50 -50 50 -50 -50 -50 50 50 -50 50 50 50 50 -50 50 50 F 1 2 3 4 #e74c3c 6 5 8 7 #f39c12 5 1 4 8 #2ecc71 2 6 7 3 #3498db 4 3 7 8 #f1c40f 5 6 2 1 #9b59b6 K 左下前 右下前 右上前 左上前 左下奥 右下奥 右上奥 左上奥
+
+頂点1〜4が手前（z=−50）、5〜8が奥（z=50）。面 `1 2 3 4` はカメラから見て左下→右下→右上→左上の反時計回り。
+
+## 9. エディタの中身（C の場合）
+
+- 1つのHTMLファイルだけで動く（外部ライブラリなし・ネット接続なし）。この形を保つこと。
+- モデルは変数 `M = {name, v:[{n,x,y,z}], f:[{i:[頂点番号...], c:'#rrggbb'}]}`。頂点番号は1から。
+- 読み書きは `parseModel(文字列)` と `toString(M)`。**出力形式を変えるとScratch側で読めなくなる**ので変えないこと（Scratch側は N/V/F/K 以外の記号を知らない）。
+- 2D図は `views`（上・横・正面）、3Dプレビューは `draw3D()`。プレビューの回転は見回し用だが、投影（`倍率 = 300 ÷ 奥行き`）、光の向き (−0.398, 0.597, −0.697)、環境光 0.35、面の向きの判定はScratchエンジンと同じ。
+- 変更したら `refresh()` で画面と出力欄が更新される。元に戻すは `snapshot()` で直前の状態を保存してから変更する。
+- 面の向きを自動でそろえるのは `orientAll()`。
+
+## 10. Scratch側の3Dブロック（D の場合）
+
+Scratchプロジェクトには、普通の動きブロックのように使える「3D〜」の定義ブロックがあります。
+`3D物体テンプレート` スプライトを複製すると、そのスプライトで使えます（定義ブロックはスプライトごとなので、物体ごとに複製する）。
+
+- 始まり：`「3D準備完了」を受け取ったとき` → `3D物体になる モデル [名前]`（緑の旗では始めない。1回だけ）
+- 位置：`3D x:() y:() z:() へ行く` / `3D x座標を () ずつ変える`（y・zも）/ `3D x座標を () にする`（y・zも）
+- 移動：`3D () 歩動かす`（向き＋上下の方向）/ `3D 水平に () 歩動かす` / `3D 右に () 歩動かす`（横歩き）
+- 回転：`3D 右に () 度回す` `3D 左に () 度回す` `3D 上に () 度向ける` `3D 下に () 度向ける` `3D 右に () 度傾ける`
+  `3D 向きを () 度にする` `3D 上下の角度を () 度にする` `3D 傾きを () 度にする` `3D x:() y:() z:() へ向ける` `3D カメラへ向ける`
+- 大きさ・表示：`3D 大きさを () %にする` `3D 大きさを () ずつ変える` `3D表示する` `3D隠す` `3D物体をやめる`
+- 調べる：`3D [モデル名] に当たったか調べる 半径 ()` → 変数 `3D・当たった`(1/0)、`3D・当たった物体`。`3D 物体 () までの距離を調べる` → `3D・距離`
+- カメラ：`3Dカメラ x:() y:() z:() へ行く` `3Dカメラを () 歩動かす` `3Dカメラを 水平に () 歩動かす` `3Dカメラを 右に () 歩動かす`
+  `3Dカメラを 右に () 度回す` `3Dカメラを 上に () 度向ける` `3Dカメラを 右に () 度傾ける` `3Dカメラの向きを () 上下 () 傾き () にする`
+  `3Dカメラを x:() y:() z:() へ向ける` `3Dカメラをこの物体の目にする 高さ ()`（FPS） `3Dカメラをこの物体の後ろから見る 距離 () 高さ ()`（三人称）
+- 今の値（このスプライトのみの変数）：`3D・X` `3D・Y` `3D・Z` `3D・向き` `3D・上下` `3D・傾き` `3D・大きさ` `3D・物体番号`。直接変えたら `3D反映する`。
+- カメラの変数（全スプライト共通）：`カメラX` `カメラY` `カメラZ` `カメラ向き` `カメラ上下` `カメラ傾き`
+- 角度の決まり：向き=右回りがプラス（0=前+z, 90=右+x, 180=手前）、上下=上がプラス、傾き=右に傾くのがプラス。回転は 傾き→上下→向き の順。
+- クローン：`クローンされたとき` → `3D物体になる`。消すときは `3D物体をやめる` → `このクローンを削除する`。
+- 当たり判定は、やられる側（敵）が `3D [弾] に当たったか調べる` を使うと作りやすい。
+- 描画はエンジンが毎コマ自動で行う。「3D描画」を送る必要はない。
+- 説明するときは、Scratchのブロック名をそのまま（日本語）書き、どのスプライトに置くかも書く。存在しないブロックを作らない。
+</script>
+<style>
+:root{--bg:#14161d;--panel:#1d2029;--line:#2c303c;--text:#e6e8ee;--sub:#9aa1b2;--acc:#ffb547;--sel:#4fc3ff;--face:#7cd992;--warn:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:700}
+header .hint{color:var(--sub);font-size:12px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:10px;padding:10px}
+@media(max-width:980px){main{grid-template-columns:1fr}}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.view{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative}
+.view .ttl{position:absolute;left:8px;top:6px;font-size:12px;color:var(--sub);pointer-events:none}
+.view .ttl b{color:var(--text)}
+.view canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;touch-action:none;cursor:crosshair}
+.side{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+.card h2{font-size:13px;margin:0 0 8px;color:var(--sub);font-weight:600;letter-spacing:.04em}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+button{background:#2a2f3c;color:var(--text);border:1px solid #3a4050;border-radius:6px;padding:5px 9px;font:inherit;font-size:13px;cursor:pointer}
+button:hover{background:#343a4a}
+button.pri{background:var(--acc);color:#1a1300;border-color:var(--acc);font-weight:700}
+button.on{background:#264a5e;border-color:var(--sel)}
+input[type=text],input[type=number],textarea,select{background:#11131a;color:var(--text);border:1px solid #3a4050;border-radius:6px;padding:4px 6px;font:inherit;font-size:13px}
+input[type=number]{width:64px}
+textarea{width:100%;min-height:86px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;resize:vertical}
+label{color:var(--sub);font-size:12px;display:inline-flex;align-items:center;gap:4px}
+.list{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+td,th{padding:2px 4px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--sub);font-weight:500;position:sticky;top:0;background:var(--panel)}
+tr.sel td{background:#203545}
+td input{width:52px;padding:1px 3px}
+td input.nm{width:88px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle;border:1px solid #0006}
+.msg{font-size:12px;color:var(--sub)}
+.warn{color:var(--warn)}
+.ok{color:var(--face)}
+.help{font-size:12px;color:var(--sub);line-height:1.6}
+.help b{color:var(--text)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:8px;display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Scratch 3D 頂点エディタ</h1>
+  <span class="hint">2Dで置いて、3Dで確かめる。座標の決まり：x=右　y=上　z=前（鼻先の向き・カメラから遠ざかる向き）</span>
+</header>
+<main>
+  <section>
+    <div class="views">
+      <div class="view"><div class="ttl"><b>上から見た図</b>　横=x　縦=z（上が前）</div><canvas id="vTop" width="480" height="360"></canvas></div>
+      <div class="view"><div class="ttl"><b>横から見た図</b>（右側から）　横=z（右が前）　縦=y</div><canvas id="vSide" width="480" height="360"></canvas></div>
+      <div class="view"><div class="ttl"><b>正面図</b>（後ろから前を見る）　横=x　縦=y</div><canvas id="vFront" width="480" height="360"></canvas></div>
+      <div class="view"><div class="ttl"><b>3Dプレビュー</b>　ドラッグで回転・ホイールで拡大</div><canvas id="v3d" width="480" height="360"></canvas></div>
+    </div>
+    <div class="card" style="margin-top:10px">
+      <div class="row">
+        <label><input type="checkbox" id="optNums" checked>頂点番号</label>
+        <label><input type="checkbox" id="optNames">頂点の名前</label>
+        <label><input type="checkbox" id="optEdges" checked>辺を表示</label>
+        <label><input type="checkbox" id="optFill" checked>面を塗る（3D）</label>
+        <label><input type="checkbox" id="optBack">裏向きの面を赤で表示</label>
+        <label><input type="checkbox" id="optSpin">自動回転</label>
+        <label>スナップ <input type="number" id="optSnap" value="5" min="0" step="1"></label>
+        <button id="btnFit">全体を表示</button><button id="btnZin">拡大</button><button id="btnZout">縮小</button>
+      </div>
+      <div class="help">
+        <b>操作</b>：頂点をクリックで選択、ドラッグで移動（スナップ単位で揃う）。<b>Shift</b>またはスマホでは「複数選択」をオンにしてタップすると追加選択。
+        空いている所を<b>ダブルクリック</b>すると頂点を追加（もう1つの座標は0）。
+        面を作るには頂点を<b>外から見て反時計回り</b>の順に3つか4つ選んで「選択から面を作る」。向きが逆でも「全部外向きに揃える」で直せます。
+      </div>
+    </div>
+  </section>
+  <aside class="side">
+    <div class="card">
+      <h2>モデル</h2>
+      <div class="row">
+        <label>名前 <input type="text" id="mName" value="立方体" style="width:120px"></label>
+      </div>
+      <div class="row">
+        <button data-preset="0">立方体プリセット</button>
+        <button data-preset="1">敵機プリセット</button>
+        <button data-preset="2">自機プリセット</button>
+        <button id="btnNew">空にする</button>
+        <button id="btnUndo">元に戻す</button>
+      </div>
+      <div class="msg" id="stats"></div>
+    </div>
+    <div class="card">
+      <h2>頂点</h2>
+      <div class="row">
+        <button id="btnAddV">頂点を追加</button>
+        <button id="btnDelV">選択した頂点を削除</button>
+        <button id="btnMirror">選択をx反転コピー</button>
+        <button id="btnMulti">複数選択：オフ</button>
+      </div>
+      <div class="list"><table><thead><tr><th>#</th><th>名前</th><th>x</th><th>y</th><th>z</th></tr></thead><tbody id="vList"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>面</h2>
+      <div class="row">
+        <button id="btnAddF" class="pri">選択から面を作る</button>
+        <button id="btnDelF">面を削除</button>
+        <button id="btnFlip">面を反転</button>
+        <button id="btnOrient">全部外向きに揃える</button>
+        <input type="color" id="fColor" value="#e74c3c" title="選んだ面の色">
+      </div>
+      <div class="list"><table><thead><tr><th>#</th><th>色</th><th>頂点</th><th></th></tr></thead><tbody id="fList"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Scratchへ</h2>
+      <div class="row">
+        <button class="pri" id="btnCopy">1行をコピー</button>
+        <button id="btnDl">.txtで保存</button>
+        <button id="btnLoad">下の文字から読み込む</button>
+        <button id="btnAi">AIに頼む用の説明をコピー</button>
+      </div>
+      <textarea id="out" spellcheck="false"></textarea>
+      <div class="help">
+        コピーした1行を、Scratchの<b>「モデル・データ一覧」</b>リストに1項目として追加します（ステージ上のリストを表示して「＋」→貼り付け）。
+        .txtは同じ内容のファイルで、リストを右クリック→「読み込み」でも入れられます（そのときはリストの中身が置き換わるので、他のモデルの行も一緒に入れてください）。
+        緑の旗を押すとモデルが登録され、「物体追加」ブロックで名前を指定して使えます。
+      </div>
+      <div class="help">
+        <b>AIにモデルを作ってもらうとき</b>：「AIに頼む用の説明をコピー」を押し、AIのチャットに貼ってから「〇〇のモデルを作って」と頼みます（このファイルをそのままAIに渡してもOK）。
+        返ってきた1行を上の欄に貼って「下の文字から読み込む」を押せば、3Dで確かめてから直せます。
+      </div>
+      <div class="msg" id="check"></div>
+    </div>
+  </aside>
+</main>
+<div id="toast"></div>
+<script>
+'use strict';
+const PRESETS = [{"data": "N 立方体 V -50 -50 -50 50 -50 -50 50 50 -50 -50 50 -50 -50 -50 50 50 -50 50 50 50 50 -50 50 50 F 1 2 3 4 #e74c3c 6 5 8 7 #f39c12 5 1 4 8 #2ecc71 2 6 7 3 #3498db 4 3 7 8 #f1c40f 5 6 2 1 #9b59b6 K 左下前 右下前 右上前 左上前 左下奥 右下奥 右上奥 左上奥", "names": ["左下前", "右下前", "右上前", "左上前", "左下奥", "右下奥", "右上奥", "左上奥"]}, {"data": "N 敵機 V 0 0 130 0 20 -10 0 -16 -10 -20 0 -10 20 0 -10 0 4 -80 -16 0 15 -16 0 -55 -115 -8 -45 -22 -9 -22 16 0 15 16 0 -55 115 -8 -45 22 -9 -22 0 12 -45 0 6 -84 0 60 -98 -4 12 -70 4 12 -70 -6 4 -62 -6 4 -86 -48 2 -92 -8 -2 -76 6 4 -62 6 4 -86 48 2 -92 8 -2 -76 F 1 4 2 0 #e0473a 6 2 4 0 #8f2d22 1 3 4 0 #e0473a 6 4 3 0 #8f2d22 1 5 3 0 #e0473a 6 3 5 0 #8f2d22 1 2 5 0 #e0473a 6 5 2 0 #8f2d22 7 9 8 0 #f08a3c 7 10 9 0 #f08a3c 10 8 9 0 #f08a3c 11 12 13 0 #f08a3c 11 13 14 0 #f08a3c 14 13 12 0 #f08a3c 15 18 17 0 #f4c84a 18 16 17 0 #f4c84a 15 17 19 0 #f4c84a 19 17 16 0 #f4c84a 20 22 21 0 #f08a3c 20 23 22 0 #f08a3c 23 21 22 0 #f08a3c 24 25 26 0 #f08a3c 24 26 27 0 #f08a3c 27 26 25 0 #f08a3c K 鼻先 胴体上 胴体下 胴体左 胴体右 尾部 左翼付け根前 左翼付け根後 左翼端 左翼下 右翼付け根前 右翼付け根後 右翼端 右翼下 垂直尾翼前 垂直尾翼後 垂直尾翼上 垂直尾翼左 垂直尾翼右 左尾翼前 左尾翼後 左尾翼端 左尾翼下 右尾翼前 右尾翼後 右尾翼端 右尾翼下", "names": ["鼻先", "胴体上", "胴体下", "胴体左", "胴体右", "尾部", "左翼付け根前", "左翼付け根後", "左翼端", "左翼下", "右翼付け根前", "右翼付け根後", "右翼端", "右翼下", "垂直尾翼前", "垂直尾翼後", "垂直尾翼上", "垂直尾翼左", "垂直尾翼右", "左尾翼前", "左尾翼後", "左尾翼端", "左尾翼下", "右尾翼前", "右尾翼後", "右尾翼端", "右尾翼下"]}, {"data": "N 自機 V 0 0 140 0 20 -10 0 -16 -10 -20 0 -10 20 0 -10 0 4 -80 -16 0 15 -16 0 -55 -105 -8 -45 -22 -9 -22 16 0 15 16 0 -55 105 -8 -45 22 -9 -22 0 12 -45 0 6 -84 0 60 -98 -4 12 -70 4 12 -70 -6 4 -62 -6 4 -86 -48 2 -92 -8 -2 -76 6 4 -62 6 4 -86 48 2 -92 8 -2 -76 F 1 4 2 0 #4f8ff0 6 2 4 0 #2a4f9a 1 3 4 0 #4f8ff0 6 4 3 0 #2a4f9a 1 5 3 0 #4f8ff0 6 3 5 0 #2a4f9a 1 2 5 0 #4f8ff0 6 5 2 0 #2a4f9a 7 9 8 0 #e6edf5 7 10 9 0 #e6edf5 10 8 9 0 #e6edf5 11 12 13 0 #e6edf5 11 13 14 0 #e6edf5 14 13 12 0 #e6edf5 15 18 17 0 #3366cc 18 16 17 0 #3366cc 15 17 19 0 #3366cc 19 17 16 0 #3366cc 20 22 21 0 #e6edf5 20 23 22 0 #e6edf5 23 21 22 0 #e6edf5 24 25 26 0 #e6edf5 24 26 27 0 #e6edf5 27 26 25 0 #e6edf5 K 鼻先 胴体上 胴体下 胴体左 胴体右 尾部 左翼付け根前 左翼付け根後 左翼端 左翼下 右翼付け根前 右翼付け根後 右翼端 右翼下 垂直尾翼前 垂直尾翼後 垂直尾翼上 垂直尾翼左 垂直尾翼右 左尾翼前 左尾翼後 左尾翼端 左尾翼下 右尾翼前 右尾翼後 右尾翼端 右尾翼下", "names": ["鼻先", "胴体上", "胴体下", "胴体左", "胴体右", "尾部", "左翼付け根前", "左翼付け根後", "左翼端", "左翼下", "右翼付け根前", "右翼付け根後", "右翼端", "右翼下", "垂直尾翼前", "垂直尾翼後", "垂直尾翼上", "垂直尾翼左", "垂直尾翼右", "左尾翼前", "左尾翼後", "左尾翼端", "左尾翼下", "右尾翼前", "右尾翼後", "右尾翼端", "右尾翼下"]}];
+
+// ---------------------------------------------------------------- model state
+let M = {name:'', v:[], f:[]};   // v: {n,x,y,z}  f: {i:[1-based...], c:'#rrggbb'}
+let sel = [];            // selected vertex indices (0-based), in click order
+let selFace = -1;
+let undoStack = [];
+let multi = false;
+
+function snapshot(){ undoStack.push(JSON.stringify(M)); if(undoStack.length>100) undoStack.shift(); }
+function undo(){ if(!undoStack.length) return; M = JSON.parse(undoStack.pop()); sel=[]; selFace=-1; refresh(); }
+
+function parseModel(str){
+  const t = str.trim().split(/[\s,]+/).filter(s=>s.length);
+  const m = {name:'モデル', v:[], f:[]};
+  let mode='', i=0, kn=0;
+  while(i<t.length){
+    const k=t[i];
+    if(k==='N'||k==='n'){ m.name=t[i+1]||'モデル'; i+=2; }
+    else if(k==='V'||k==='v'){ mode='V'; i++; }
+    else if(k==='F'||k==='f'){ mode='F'; i++; }
+    else if(k==='K'||k==='k'){ mode='K'; i++; kn=0; }
+    else if(mode==='K'){ if(m.v[kn]) m.v[kn].n = t[i]==='-'?'':t[i]; kn++; i++; }
+    else if(mode==='V'){ m.v.push({n:'', x:+t[i], y:+t[i+1], z:+t[i+2]}); i+=3; }
+    else if(mode==='F'){ const ids=[+t[i],+t[i+1],+t[i+2],+t[i+3]].filter(x=>x>0); m.f.push({i:ids, c:(t[i+4]||'#cccccc').toLowerCase()}); i+=5; }
+    else i++;
+  }
+  return m;
+}
+function num(x){ const s=(Math.round(x*100)/100).toString(); return s==='-0'?'0':s; }
+function toString(m){
+  const p=['N', (m.name||'モデル').replace(/\s+/g,'_'), 'V'];
+  for(const v of m.v) p.push(num(v.x), num(v.y), num(v.z));
+  p.push('F');
+  for(const f of m.f){ const ids=f.i.slice(0,4); while(ids.length<4) ids.push(0); p.push(...ids.map(String), f.c); }
+  if(m.v.some(v=>v.n)){ p.push('K'); for(const v of m.v){ let n=(v.n||'').replace(/[\s,]+/g,''); if(/^[NVFKnvfk]$/.test(n)) n='_'+n; p.push(n||'-'); } }
+  return p.join(' ');
+}
+function loadPreset(k){
+  const pr = PRESETS[k];
+  snapshot();
+  M = parseModel(pr.data);
+  sel=[]; selFace=-1; fitAll(); refresh();
+}
+
+// ---------------------------------------------------------------- geometry helpers
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const P=v=>[v.x,v.y,v.z];
+// outward normal for a face listed counter-clockwise from outside (left-handed: x right, y up, z forward)
+function faceNormal(f){ const a=P(M.v[f.i[0]-1]), b=P(M.v[f.i[1]-1]), c=P(M.v[f.i[2]-1]); return cross(sub(c,a),sub(b,a)); }
+function components(){
+  // vertices connected through faces -> same part
+  const parent=M.v.map((_,i)=>i); const find=x=>parent[x]===x?x:(parent[x]=find(parent[x]));
+  for(const f of M.f) for(let k=1;k<f.i.length;k++){ const a=find(f.i[0]-1), b=find(f.i[k]-1); if(a!==b) parent[a]=b; }
+  return M.v.map((_,i)=>find(i));
+}
+function orientAll(){
+  snapshot();
+  const comp=components(); const cen={};
+  M.v.forEach((v,i)=>{ const c=comp[i]; (cen[c]=cen[c]||{x:0,y:0,z:0,n:0}); cen[c].x+=v.x; cen[c].y+=v.y; cen[c].z+=v.z; cen[c].n++; });
+  let flipped=0;
+  for(const f of M.f){
+    if(f.i.length<3) continue;
+    const c=cen[comp[f.i[0]-1]]; const C=[c.x/c.n,c.y/c.n,c.z/c.n];
+    const fc=[0,1,2].map(k=>f.i.reduce((s,id)=>s+P(M.v[id-1])[k],0)/f.i.length);
+    if(dot(faceNormal(f), sub(fc,C))<0){ f.i=[f.i[0], ...f.i.slice(1).reverse()]; flipped++; }
+  }
+  toast(flipped? flipped+'枚の面を外向きに直しました':'すべて外向きでした');
+  refresh();
+}
+function edges(){
+  const s=new Set(), out=[];
+  for(const f of M.f) for(let k=0;k<f.i.length;k++){
+    const a=f.i[k], b=f.i[(k+1)%f.i.length]; const lo=Math.min(a,b), hi=Math.max(a,b);
+    const key=lo+'-'+hi; if(!s.has(key)&&lo>0){ s.add(key); out.push([lo,hi]); }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- 2D views
+// each view maps model axes to screen: h = horizontal axis, v = vertical axis (screen up = +)
+const views = [
+  {id:'vTop',   h:'x', v:'z', hs:1, vs:1, depth:v=>v.y},    // seen from above
+  {id:'vSide',  h:'z', v:'y', hs:1, vs:1, depth:v=>v.x},    // seen from the right (+x)
+  {id:'vFront', h:'x', v:'y', hs:1, vs:1, depth:v=>-v.z},   // seen from behind (-z)
+];
+let zoom=1.4;
+views.forEach(w=>{ w.cv=document.getElementById(w.id); w.ctx=w.cv.getContext('2d'); w.ox=0; w.oy=0; });
+function toScr(w,v){ return [w.cv.width/2 + (v[w.h]*w.hs - w.ox)*zoom, w.cv.height/2 - (v[w.v]*w.vs - w.oy)*zoom]; }
+function fromScr(w,sx,sy){ return [ (sx - w.cv.width/2)/zoom + w.ox, -(sy - w.cv.height/2)/zoom + w.oy ]; }
+function fitAll(){
+  if(!M.v.length){ zoom=1.4; return; }
+  let r=10; for(const v of M.v) r=Math.max(r,Math.hypot(v.x,v.y,v.z));
+  zoom = 140/r; views.forEach(w=>{w.ox=0;w.oy=0;});
+  cam.dist = r*2.8;
+}
+function drawGrid(w){
+  const c=w.ctx, W=w.cv.width, H=w.cv.height;
+  c.fillStyle='#161922'; c.fillRect(0,0,W,H);
+  let step=10; while(step*zoom<14) step*=2;
+  c.lineWidth=1;
+  const [x0,y1]=fromScr(w,0,0), [x1,y0]=fromScr(w,W,H);
+  for(let g=Math.floor(x0/step)*step; g<=x1; g+=step){ const [sx]=toScr(w,{[w.h]:g,[w.v]:0}); c.strokeStyle= g===0?'#4a5066':(g%(step*5)===0?'#272b37':'#1e212b'); c.beginPath(); c.moveTo(sx+.5,0); c.lineTo(sx+.5,H); c.stroke(); }
+  for(let g=Math.floor(y0/step)*step; g<=y1; g+=step){ const [,sy]=toScr(w,{[w.h]:0,[w.v]:g}); c.strokeStyle= g===0?'#4a5066':(g%(step*5)===0?'#272b37':'#1e212b'); c.beginPath(); c.moveTo(0,sy+.5); c.lineTo(W,sy+.5); c.stroke(); }
+  c.fillStyle='#6d748a'; c.font='11px system-ui';
+  c.fillText('+'+w.h+' →', W-48, H-8); c.fillText('↑ +'+w.v, 8, 34);
+}
+function draw2D(w){
+  drawGrid(w);
+  const c=w.ctx;
+  // faces (outline only, selected face highlighted)
+  M.f.forEach((f,fi)=>{
+    if(f.i.some(id=>!M.v[id-1])) return;
+    c.beginPath();
+    f.i.forEach((id,k)=>{ const [sx,sy]=toScr(w,M.v[id-1]); k?c.lineTo(sx,sy):c.moveTo(sx,sy); });
+    c.closePath();
+    if(fi===selFace){ c.fillStyle=f.c+'66'; c.fill(); }
+  });
+  if(document.getElementById('optEdges').checked){
+    c.strokeStyle='#8fa3c7'; c.lineWidth=1.2;
+    for(const [a,b] of edges()){ const A=M.v[a-1],B=M.v[b-1]; if(!A||!B) continue; const p=toScr(w,A), q=toScr(w,B); c.beginPath(); c.moveTo(p[0],p[1]); c.lineTo(q[0],q[1]); c.stroke(); }
+  }
+  if(selFace>=0 && M.f[selFace]){ const f=M.f[selFace]; c.strokeStyle='#7cd992'; c.lineWidth=2.5; c.beginPath(); f.i.forEach((id,k)=>{ const [sx,sy]=toScr(w,M.v[id-1]); k?c.lineTo(sx,sy):c.moveTo(sx,sy); }); c.closePath(); c.stroke(); }
+  const showN=document.getElementById('optNums').checked, showNm=document.getElementById('optNames').checked;
+  // draw vertices back-to-front along the hidden axis so near ones are on top
+  const order=M.v.map((v,i)=>i);
+  // vertices that land on the same spot in this view share one label ("2,3 右下前") – nearest to the viewer first
+  const groups=new Map();
+  M.v.map((v,i)=>i).sort((a,b)=>w.depth(M.v[b])-w.depth(M.v[a])).forEach(i=>{
+    const [sx,sy]=toScr(w,M.v[i]); const key=Math.round(sx/3)+','+Math.round(sy/3);
+    if(!groups.has(key)) groups.set(key,{sx,sy,ids:[]}); groups.get(key).ids.push(i);
+  });
+  for(const g of groups.values()){
+    const anySel=g.ids.some(i=>sel.includes(i));
+    c.fillStyle= anySel ? '#4fc3ff' : '#ffb547';
+    c.beginPath(); c.arc(g.sx,g.sy, anySel?6:4.5, 0, Math.PI*2); c.fill();
+    if(showN||showNm){
+      const top=M.v[g.ids[0]];
+      const txt=(showN? g.ids.map(i=>i+1).join(',') : '') + (showNm && top.n ? ' '+top.n+(g.ids.length>1?'…':'') : '');
+      c.fillStyle='#e6e8ee'; c.font='11px system-ui'; c.fillText(txt.trim(), g.sx+7, g.sy-6);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- 3D preview (same math as the Scratch engine)
+const cv3=document.getElementById('v3d'), c3=cv3.getContext('2d');
+const cam={yaw:-35, pitch:22, dist:350, f:300};
+const LIGHT=[-0.398,0.597,-0.697], AMB=0.35;
+function hex2rgb(h){ const n=parseInt(h.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255]; }
+function view3(v){
+  // rotate the MODEL by yaw (Y) then pitch (X): same order as the engine, then push it forward by dist
+  const ry=cam.yaw*Math.PI/180, rx=cam.pitch*Math.PI/180;
+  const x1= v.x*Math.cos(ry)+v.z*Math.sin(ry), z1=-v.x*Math.sin(ry)+v.z*Math.cos(ry);
+  const y2= v.y*Math.cos(rx)-z1*Math.sin(rx), z2= v.y*Math.sin(rx)+z1*Math.cos(rx);
+  return [x1, y2, z2+cam.dist];
+}
+function draw3D(){
+  const W=cv3.width,H=cv3.height; c3.fillStyle='#0c0f1a'; c3.fillRect(0,0,W,H);
+  const V=M.v.map(view3);
+  const S=V.map(p=> p[2]>5 ? [W/2+p[0]*cam.f/p[2], H/2-p[1]*cam.f/p[2]] : null);
+  const fill=document.getElementById('optFill').checked, back=document.getElementById('optBack').checked;
+  // axes
+  const ax=[[{x:0,y:0,z:0},{x:60,y:0,z:0},'#ff6b6b','x'],[{x:0,y:0,z:0},{x:0,y:60,z:0},'#7cd992','y'],[{x:0,y:0,z:0},{x:0,y:0,z:60},'#4fc3ff','z']];
+  for(const [a,b,col,l] of ax){ const p=view3(a),q=view3(b); if(p[2]<5||q[2]<5) continue; c3.strokeStyle=col; c3.globalAlpha=.6; c3.beginPath(); c3.moveTo(W/2+p[0]*cam.f/p[2],H/2-p[1]*cam.f/p[2]); c3.lineTo(W/2+q[0]*cam.f/q[2],H/2-q[1]*cam.f/q[2]); c3.stroke(); c3.fillStyle=col; c3.fillText(l,W/2+q[0]*cam.f/q[2]+3,H/2-q[1]*cam.f/q[2]); c3.globalAlpha=1; }
+  if(fill){
+    const list=[];
+    M.f.forEach((f,fi)=>{
+      if(f.i.length<3 || f.i.some(id=>!S[id-1])) return;
+      const a=V[f.i[0]-1], b=V[f.i[1]-1], c=V[f.i[2]-1];
+      const n=cross(sub(c,a),sub(b,a)); const len=Math.hypot(...n)||1;
+      const facing = dot(n,a) < 0;
+      let k=AMB+(1-AMB)*Math.max(0,dot(n,LIGHT)/len);
+      const depth=f.i.reduce((s,id)=>s+V[id-1][2],0)/f.i.length;
+      list.push({fi,f,depth,k,facing});
+    });
+    list.sort((p,q)=>q.depth-p.depth);
+    for(const it of list){
+      c3.beginPath(); it.f.i.forEach((id,k)=>{ const s=S[id-1]; k?c3.lineTo(s[0],s[1]):c3.moveTo(s[0],s[1]); }); c3.closePath();
+      if(back && !it.facing){ c3.fillStyle='rgba(255,60,60,.55)'; }
+      else { const [r,g,b]=hex2rgb(it.f.c); c3.fillStyle=`rgb(${Math.round(r*it.k)},${Math.round(g*it.k)},${Math.round(b*it.k)})`; }
+      c3.fill(); c3.strokeStyle= it.fi===selFace?'#7cd992':'#101018'; c3.lineWidth= it.fi===selFace?2.5:1; c3.stroke();
+    }
+  }
+  if(document.getElementById('optEdges').checked && !fill){
+    c3.strokeStyle='#c8d6f0'; c3.lineWidth=1;
+    for(const [a,b] of edges()){ const p=S[a-1],q=S[b-1]; if(!p||!q) continue; c3.beginPath(); c3.moveTo(p[0],p[1]); c3.lineTo(q[0],q[1]); c3.stroke(); }
+  }
+  const showN=document.getElementById('optNums').checked;
+  M.v.forEach((v,i)=>{ const s=S[i]; if(!s) return; const on=sel.includes(i); c3.fillStyle=on?'#4fc3ff':'#ffe14d'; c3.beginPath(); c3.arc(s[0],s[1],on?4.5:2.5,0,7); c3.fill(); if(showN){ c3.fillStyle='#e6e8ee'; c3.font='10px system-ui'; c3.fillText(i+1,s[0]+4,s[1]-4);} });
+}
+
+// ---------------------------------------------------------------- UI lists
+function stats(){
+  const e=edges().length; let warn=[];
+  M.f.forEach((f,fi)=>{
+    if(f.i.length<3) warn.push(`面${fi+1}: 頂点が3つ未満`);
+    if(f.i.some(id=>id<1||id>M.v.length)) warn.push(`面${fi+1}: 存在しない頂点番号`);
+    if(new Set(f.i).size!==f.i.length) warn.push(`面${fi+1}: 同じ頂点が重複`);
+    if(f.i.length===4 && f.i.every(id=>M.v[id-1])){
+      const n=faceNormal(f), d=sub(P(M.v[f.i[3]-1]),P(M.v[f.i[0]-1])); const len=Math.hypot(...n)||1;
+      if(Math.abs(dot(n,d))/len>2) warn.push(`面${fi+1}: 四角形が平らでない（三角形2枚に分けるのがおすすめ）`);
+    }
+  });
+  document.getElementById('stats').innerHTML=`頂点 ${M.v.length}　面 ${M.f.length}　辺 ${e}（面から自動生成）`;
+  document.getElementById('check').innerHTML= warn.length? '<span class="warn">⚠ '+warn.slice(0,6).join('<br>⚠ ')+'</span>' : '<span class="ok">✓ 問題は見つかりません</span>';
+}
+function vList(){
+  const tb=document.getElementById('vList'); tb.innerHTML='';
+  M.v.forEach((v,i)=>{
+    const tr=document.createElement('tr'); if(sel.includes(i)) tr.className='sel';
+    tr.innerHTML=`<td>${i+1}</td><td><input class="nm" value="${v.n||''}" data-k="n"></td><td><input type="number" value="${num(v.x)}" data-k="x"></td><td><input type="number" value="${num(v.y)}" data-k="y"></td><td><input type="number" value="${num(v.z)}" data-k="z"></td>`;
+    tr.querySelectorAll('input').forEach(inp=>{
+      inp.addEventListener('change',()=>{ snapshot(); const k=inp.dataset.k; v[k]= k==='n'? inp.value.replace(/\s+/g,'') : (+inp.value||0); refresh(); });
+      inp.addEventListener('focus',()=>{ sel=[i]; redraw(); });
+    });
+    tr.addEventListener('click',e=>{ if(e.target.tagName!=='INPUT'){ sel=[i]; refresh(); } });
+    tb.appendChild(tr);
+  });
+}
+function fList(){
+  const tb=document.getElementById('fList'); tb.innerHTML='';
+  M.f.forEach((f,fi)=>{
+    const tr=document.createElement('tr'); if(fi===selFace) tr.className='sel';
+    tr.innerHTML=`<td>${fi+1}</td><td><span class="sw" style="background:${f.c}"></span></td><td>${f.i.join(' → ')}</td><td>${f.i.length===3?'三角':'四角'}</td>`;
+    tr.addEventListener('click',()=>{ selFace= selFace===fi?-1:fi; if(selFace>=0) document.getElementById('fColor').value=f.c; refresh(); });
+    tb.appendChild(tr);
+  });
+}
+function output(){ document.getElementById('out').value=toString(M); }
+function redraw(){ views.forEach(draw2D); draw3D(); }
+function refresh(){ document.getElementById('mName').value=M.name; vList(); fList(); stats(); output(); redraw(); }
+
+// ---------------------------------------------------------------- pointer interaction (2D views)
+function snapv(x){ const s=+document.getElementById('optSnap').value; return s>0? Math.round(x/s)*s : Math.round(x*100)/100; }
+let drag=null;
+views.forEach(w=>{
+  const cv=w.cv;
+  const pos=e=>{ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*cv.width/r.width, (e.clientY-r.top)*cv.height/r.height]; };
+  cv.addEventListener('pointerdown',e=>{
+    const [sx,sy]=pos(e);
+    // pick a vertex under the pointer. Several vertices can overlap in a 2D view:
+    // a selected one wins, otherwise the one nearest the viewer of this view.
+    const cand=[];
+    M.v.forEach((v,i)=>{ const [px,py]=toScr(w,v); const d=Math.hypot(px-sx,py-sy); if(d<12) cand.push({i,d,depth:w.depth(v)}); });
+    let best=-1;
+    if(cand.length){
+      const dmin=Math.min(...cand.map(c=>c.d));
+      const near=cand.filter(c=>c.d<=dmin+3);
+      const s=near.find(c=>sel.includes(c.i));
+      best= s? s.i : near.sort((a,b)=>b.depth-a.depth)[0].i;
+    }
+    if(best>=0){
+      if(e.shiftKey||multi){ const k=sel.indexOf(best); if(k>=0) sel.splice(k,1); else sel.push(best); }
+      else if(!sel.includes(best)) sel=[best];
+      snapshot();
+      drag={w, start:fromScr(w,sx,sy), orig:sel.map(i=>({i,h:M.v[i][w.h],v:M.v[i][w.v]})), moved:false};
+      cv.setPointerCapture(e.pointerId);
+    } else if(!e.shiftKey && !multi){ drag={w,pan:true,sx,sy,ox:w.ox,oy:w.oy}; cv.setPointerCapture(e.pointerId); }
+    refresh();
+  });
+  cv.addEventListener('pointermove',e=>{
+    if(!drag||drag.w!==w) return;
+    const [sx,sy]=pos(e);
+    if(drag.pan){ w.ox=drag.ox-(sx-drag.sx)/zoom; w.oy=drag.oy+(sy-drag.sy)/zoom; views.forEach(o=>{ if(o!==w){ if(o.h===w.h) o.ox=w.ox; if(o.v===w.v) o.oy=w.oy; } }); redraw(); return; }
+    const [h,v]=fromScr(w,sx,sy); const dh=h-drag.start[0], dv=v-drag.start[1];
+    for(const o of drag.orig){ M.v[o.i][w.h]=snapv(o.h+dh); M.v[o.i][w.v]=snapv(o.v+dv); }
+    drag.moved=true; redraw(); output();
+  });
+  const end=()=>{ if(drag&&drag.w===w){ if(!drag.pan && !drag.moved) undoStack.pop(); drag=null; refresh(); } };
+  cv.addEventListener('pointerup',end); cv.addEventListener('pointercancel',end);
+  cv.addEventListener('dblclick',e=>{
+    const [sx,sy]=pos(e); const [h,v]=fromScr(w,sx,sy);
+    snapshot(); const nv={n:'',x:0,y:0,z:0}; nv[w.h]=snapv(h); nv[w.v]=snapv(v); M.v.push(nv); sel=[M.v.length-1]; refresh();
+  });
+  cv.addEventListener('wheel',e=>{ e.preventDefault(); zoom*= e.deltaY<0?1.12:1/1.12; redraw(); },{passive:false});
+});
+// 3D orbit
+let orbit=null;
+cv3.addEventListener('pointerdown',e=>{ orbit={x:e.clientX,y:e.clientY,yaw:cam.yaw,pitch:cam.pitch}; cv3.setPointerCapture(e.pointerId); });
+cv3.addEventListener('pointermove',e=>{ if(!orbit) return; cam.yaw=orbit.yaw-(e.clientX-orbit.x)*0.6; cam.pitch=Math.max(-89,Math.min(89,orbit.pitch+(e.clientY-orbit.y)*0.5)); draw3D(); });
+cv3.addEventListener('pointerup',()=>orbit=null);
+cv3.addEventListener('wheel',e=>{ e.preventDefault(); cam.dist*= e.deltaY<0?0.9:1.1; draw3D(); },{passive:false});
+
+// ---------------------------------------------------------------- buttons
+document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>loadPreset(+b.dataset.preset)));
+document.getElementById('btnNew').onclick=()=>{ snapshot(); M={name:'新しいモデル',v:[],f:[]}; sel=[]; selFace=-1; refresh(); };
+document.getElementById('btnUndo').onclick=undo;
+document.getElementById('mName').addEventListener('change',e=>{ snapshot(); M.name=e.target.value.replace(/\s+/g,'_')||'モデル'; refresh(); });
+document.getElementById('btnAddV').onclick=()=>{ snapshot(); const b= sel.length? M.v[sel[sel.length-1]] : {x:0,y:0,z:0}; M.v.push({n:'',x:b.x+10,y:b.y,z:b.z}); sel=[M.v.length-1]; refresh(); };
+document.getElementById('btnDelV').onclick=()=>{
+  if(!sel.length) return toast('削除する頂点を選んでください');
+  snapshot();
+  const del=new Set(sel.map(i=>i+1)); const map={}; let n=0;
+  M.v.forEach((v,i)=>{ if(!del.has(i+1)) map[i+1]=++n; });
+  M.v=M.v.filter((v,i)=>!del.has(i+1));
+  const before=M.f.length;
+  M.f=M.f.filter(f=>!f.i.some(id=>del.has(id))).map(f=>({i:f.i.map(id=>map[id]),c:f.c}));
+  sel=[]; selFace=-1; toast(`頂点を削除（使っていた面 ${before-M.f.length}枚も削除）`); refresh();
+};
+document.getElementById('btnMirror').onclick=()=>{
+  if(!sel.length) return toast('反転コピーする頂点を選んでください');
+  snapshot(); const base=M.v.length; const map={};
+  sel.forEach((i,k)=>{ const v=M.v[i]; M.v.push({n:(v.n||'')+'_反', x:-v.x, y:v.y, z:v.z}); map[i+1]=base+k+1; });
+  // copy faces that use only selected vertices (mirrored winding is reversed)
+  const s=new Set(sel.map(i=>i+1)); let nf=0;
+  M.f.filter(f=>f.i.every(id=>s.has(id))).forEach(f=>{ M.f.push({i:[map[f.i[0]], ...f.i.slice(1).reverse().map(id=>map[id])], c:f.c}); nf++; });
+  sel=sel.map((_,k)=>base+k); toast(`頂点${Object.keys(map).length}個と面${nf}枚をx反転コピーしました`); refresh();
+};
+document.getElementById('btnMulti').onclick=e=>{ multi=!multi; e.target.textContent='複数選択：'+(multi?'オン':'オフ'); e.target.classList.toggle('on',multi); };
+document.getElementById('btnAddF').onclick=()=>{
+  if(sel.length<3||sel.length>4) return toast('頂点を3つか4つ、外から見て反時計回りの順に選んでください');
+  snapshot(); M.f.push({i:sel.map(i=>i+1), c:document.getElementById('fColor').value}); selFace=M.f.length-1; sel=[]; refresh();
+};
+document.getElementById('btnDelF').onclick=()=>{ if(selFace<0) return toast('面の一覧から面を選んでください'); snapshot(); M.f.splice(selFace,1); selFace=-1; refresh(); };
+document.getElementById('btnFlip').onclick=()=>{ if(selFace<0) return toast('面の一覧から面を選んでください'); snapshot(); const f=M.f[selFace]; f.i=[f.i[0],...f.i.slice(1).reverse()]; refresh(); };
+document.getElementById('btnOrient').onclick=orientAll;
+document.getElementById('fColor').addEventListener('input',e=>{ if(selFace>=0){ M.f[selFace].c=e.target.value; refresh(); } });
+document.getElementById('fColor').addEventListener('change',()=>{ if(selFace>=0) snapshot(); });
+document.getElementById('btnFit').onclick=()=>{ fitAll(); redraw(); };
+document.getElementById('btnZin').onclick=()=>{ zoom*=1.25; cam.dist/=1.15; redraw(); };
+document.getElementById('btnZout').onclick=()=>{ zoom/=1.25; cam.dist*=1.15; redraw(); };
+['optNums','optNames','optEdges','optFill','optBack'].forEach(id=>document.getElementById(id).addEventListener('change',redraw));
+document.getElementById('btnCopy').onclick=async()=>{
+  const ta=document.getElementById('out'); output();
+  try{ await navigator.clipboard.writeText(ta.value); toast('コピーしました。Scratchの「モデル・データ一覧」に貼り付けてください'); }
+  catch(e){ ta.select(); document.execCommand('copy'); toast('コピーしました（うまくいかないときは文字を選んで手動でコピー）'); }
+};
+document.getElementById('btnDl').onclick=()=>{
+  const blob=new Blob([toString(M)+'\n'],{type:'text/plain'}); const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=(M.name||'model')+'.txt'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+document.getElementById('btnLoad').onclick=()=>{
+  const t=document.getElementById('out').value; const m=parseModel(t);
+  if(!m.v.length) return toast('頂点が読み取れませんでした（N 名前 V x y z ... F a b c d #色 ... の形式）');
+  snapshot(); M=m; sel=[]; selFace=-1; fitAll(); refresh(); toast(`読み込みました：頂点${m.v.length} 面${m.f.length}`);
+};
+document.getElementById('btnAi').onclick=async()=>{
+  const g=document.getElementById('ai-guide').textContent.trim()+'\n\n---\n今エディタにあるモデル（参考）：\n'+toString(M)+'\n\nここまでが説明です。このあと作ってほしいモデルを伝えます。';
+  try{ await navigator.clipboard.writeText(g); toast('AI向けの説明をコピーしました。AIのチャットに貼ってください'); }
+  catch(e){ const ta=document.getElementById('out'); const keep=ta.value; ta.value=g; ta.select(); document.execCommand('copy'); ta.value=keep; toast('コピーしました（うまくいかないときは手動で）'); }
+};
+let tt; function toast(s){ const t=document.getElementById('toast'); t.textContent=s; t.style.display='block'; clearTimeout(tt); tt=setTimeout(()=>t.style.display='none',2600); }
+function tick(){ if(document.getElementById('optSpin').checked){ cam.yaw+=0.6; draw3D(); } requestAnimationFrame(tick); }
+
+// public hooks (used by automated tests; harmless for users)
+window.editor={get model(){return M;}, toString:()=>toString(M), views, toScr, cam, refresh, loadPreset};
+loadPreset(0); undoStack=[]; tick();
+</script>
+</body>
+</html>
